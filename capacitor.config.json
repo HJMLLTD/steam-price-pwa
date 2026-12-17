@@ -1,0 +1,13 @@
+{
+  "appId": "com.steamprice.pwa",
+  "appName": "Steam比价",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

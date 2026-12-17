@@ -1,0 +1,48 @@
+name: Steam Price Alert (ntfy)
+
+on:
+  schedule:
+    # 每天 UTC 18:00（北京时间凌晨 02:00，Steam 每日特惠更新后）
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+    inputs:
+      send_empty:
+        description: '即使没有符合条件的折扣，也发一条测试推送'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+jobs:
+  check-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check prices and notify via ntfy
+        env:
+          STEAM_ID: ${{ secrets.STEAM_ID }}
+          EXTRA_APPIDS: ${{ secrets.EXTRA_APPIDS }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
+          ALERT_LEVEL: ${{ secrets.ALERT_LEVEL }}
+          REGIONS: ${{ secrets.REGIONS }}
+          APP_URL: ${{ secrets.APP_URL }}
+          SEND_EMPTY: ${{ github.event.inputs.send_empty || 'false' }}
+        run: |
+          if [ -f "scripts/notify.mjs" ]; then
+            node scripts/notify.mjs
+          elif [ -f "steam-price-pwa/scripts/notify.mjs" ]; then
+            node steam-price-pwa/scripts/notify.mjs
+          else
+            echo "Cannot find scripts/notify.mjs"
+            exit 1
+          fi

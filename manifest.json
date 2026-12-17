@@ -1,0 +1,19 @@
+{
+  "name": "Steam 价格与多区比价",
+  "short_name": "Steam比价",
+  "description": "个人 Steam 愿望单与多收藏夹跨区比价、折扣史低追踪工具",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fa",
+  "theme_color": "#2563eb",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
