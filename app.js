@@ -2258,10 +2258,10 @@ function renderSettingsBody() {
     if (window.Capacitor?.isNativePlatform?.()) {
       try {
         await navigator.clipboard.writeText(jsonText);
-        showToast('已复制备份 JSON，请粘贴到备忘录保存为 .json 或文本', 3500);
+        showToast('已复制备份 JSON，请粘贴到备忘录保存', 3500);
         return;
       } catch {
-        prompt('请手动复制以下备份内容：', jsonText);
+        openBackupExportSheet(jsonText);
         return;
       }
     }
@@ -2275,12 +2275,7 @@ function renderSettingsBody() {
   });
 
   $('btn-import').addEventListener('click', () => {
-    if (window.Capacitor?.isNativePlatform?.()) {
-      const pasted = prompt('请直接粘贴之前复制的备份 JSON 文本：');
-      if (pasted && pasted.trim()) applyBackupJson(pasted);
-      return;
-    }
-    $('import-file').click();
+    openBackupImportSheet();
   });
 
   $('btn-copy-folder-ids').addEventListener('click', async () => {
@@ -2807,6 +2802,64 @@ function bindGlobalEvents() {
   });
 }
 
+function openBackupImportSheet() {
+  $('backup-sheet-title').textContent = '导入备份';
+  $('backup-body').innerHTML = `
+    <div class="set-group" style="margin-bottom:10px">
+      <div class="imp-head-row">
+        <label class="set-label" for="bk-text">粘贴备份 JSON 文本</label>
+        <button class="link-btn" id="btn-bk-file">或选择 .json 文件</button>
+      </div>
+      <textarea class="imp-textarea" id="bk-text" style="height:170px;min-height:140px;max-height:220px;font-size:12px" placeholder='长按此处粘贴之前导出的 {"version":1,...} 内容'></textarea>
+    </div>
+    <div class="imp-footer">
+      <button class="btn-sec" id="btn-bk-cancel">取消</button>
+      <button class="btn-pri" id="btn-bk-confirm">确认导入</button>
+    </div>
+  `;
+  $('btn-bk-file').addEventListener('click', () => {
+    closeAllSheets();
+    $('import-file').click();
+  });
+  $('btn-bk-cancel').addEventListener('click', closeAllSheets);
+  $('btn-bk-confirm').addEventListener('click', () => {
+    const val = $('bk-text').value.trim();
+    if (!val) {
+      showToast('请先粘贴备份内容');
+      return;
+    }
+    if (applyBackupJson(val)) closeAllSheets();
+  });
+  openSheet('backup-sheet');
+}
+
+function openBackupExportSheet(jsonText) {
+  $('backup-sheet-title').textContent = '导出备份';
+  $('backup-body').innerHTML = `
+    <div class="set-group" style="margin-bottom:10px">
+      <label class="set-label" for="bk-text">请复制下方全部内容并保存到备忘录</label>
+      <textarea class="imp-textarea" id="bk-text" readonly style="height:170px;min-height:140px;max-height:220px;font-size:12px">${esc(jsonText)}</textarea>
+    </div>
+    <div class="imp-footer">
+      <button class="btn-sec" id="btn-bk-select">全选复制</button>
+      <button class="btn-pri" id="btn-bk-done">完成</button>
+    </div>
+  `;
+  $('btn-bk-select').addEventListener('click', async () => {
+    const el = $('bk-text');
+    el.select();
+    try {
+      await navigator.clipboard.writeText(el.value);
+      showToast('已复制全部备份内容');
+    } catch {
+      document.execCommand('copy');
+      showToast('已全选，请点复制');
+    }
+  });
+  $('btn-bk-done').addEventListener('click', closeAllSheets);
+  openSheet('backup-sheet');
+}
+
 function applyBackupJson(text) {
   try {
     const data = JSON.parse(text);
@@ -2825,10 +2878,11 @@ function applyBackupJson(text) {
     applyTheme();
     state.activeSource = 'wishlist';
     renderAll();
-    renderSettingsBody();
     showToast('备份导入成功');
+    return true;
   } catch {
-    showToast('备份文件格式无效');
+    showToast('备份文件格式无效，请检查是否复制完整');
+    return false;
   }
 }
 
