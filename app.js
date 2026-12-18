@@ -61,6 +61,7 @@ const state = {
   wishlist: { appids: [], updatedAt: null },
   games: {},
   history: {}, // { [appid]: { country, currency, points, fetchedAt, stats } }
+  historyErr: {}, // in-memory last error per appid (auth/rate-limit/network)
   fx: { rates: { ...FALLBACK_FX }, updatedAt: null },
 
   activeSource: 'wishlist', // 'wishlist' | '__excluded__' | folder.id
@@ -890,6 +891,7 @@ async function fetchPricesBatch(appids, onProgress) {
   const BATCH = 40;
   let done = 0;
   let warnings = [];
+  let histDirty = false;
 
   for (let i = 0; i < appids.length; i += BATCH) {
     const chunk = appids.slice(i, i + BATCH);
@@ -928,7 +930,7 @@ async function fetchPricesBatch(appids, onProgress) {
           if (last[3] !== p.disc || (sameCurr && (last[1] !== nextPrice || last[2] !== nextReg))) {
             hc.points.push([Date.now(), nextPrice, nextReg, p.disc]);
             hc.stats = analyzeHistory(hc.points);
-            saveHistory();
+            histDirty = true;
           }
         }
       }
@@ -937,6 +939,7 @@ async function fetchPricesBatch(appids, onProgress) {
     if (onProgress) onProgress(done, appids.length);
   }
   saveGames();
+  if (histDirty) saveHistory();
   return warnings;
 }
 
@@ -1507,10 +1510,20 @@ async function fetchHistoryForApp(appid, force = false) {
       state.games[appid].itadUuid = j.uuid;
       saveGames();
     }
-    if (j.authError) return { authError: true, error: j.error || 'ITAD API Key 无效' };
-    if (j.rateLimited) return { rateLimited: true };
-    if (j.error) return { error: j.error };
+    if (j.authError) {
+      state.historyErr[appid] = j.error || 'ITAD API Key 无效，请在设置中检查';
+      return { authError: true, error: state.historyErr[appid] };
+    }
+    if (j.rateLimited) {
+      state.historyErr[appid] = 'ITAD 限流（100次/5分钟），请 5 分钟后再点重试';
+      return { rateLimited: true };
+    }
+    if (j.error) {
+      state.historyErr[appid] = `加载失败：${j.error}`;
+      return { error: j.error };
+    }
 
+    delete state.historyErr[appid];
     const points = Array.isArray(j.points) ? j.points : [];
     const stats = analyzeHistory(points);
     state.history[appid] = {
@@ -1659,7 +1672,24 @@ function renderPriceChart(appid, loading) {
     return;
   }
   if (!cached || !cached.points?.length) {
-    box.innerHTML = `<div class="chart-empty">ITAD 暂无该游戏的 Steam 历史价格记录。</div>`;
+    const errMsg = state.historyErr[appid];
+    if (errMsg) {
+      box.innerHTML = `
+        <div class="chart-empty" style="color:var(--red)">
+          <div style="margin-bottom:8px">${esc(errMsg)}</div>
+          <button class="btn-sec" id="btn-chart-retry" style="font-size:12px;padding:5px 12px">重试</button>
+        </div>
+      `;
+      $('btn-chart-retry')?.addEventListener('click', async () => {
+        delete state.historyErr[appid];
+        box.innerHTML = `<div class="chart-empty">正在加载历史价格时间图...</div>`;
+        await fetchHistoryForApp(appid, true);
+        renderPriceChart(appid, false);
+        renderListOnly();
+      });
+    } else {
+      box.innerHTML = `<div class="chart-empty">ITAD 暂无该游戏的 Steam 历史价格记录。</div>`;
+    }
     return;
   }
 
@@ -2246,32 +2276,31 @@ function renderSettingsBody() {
   $('btn-fill-bgm').addEventListener('click', batchFillBgmNames);
   $('btn-sync-history').addEventListener('click', batchSyncHistory);
 
-  $('btn-export').addEventListener('click', async () => {
+  $('btn-export').addEventListener('click', () => {
+    const excludedArr = Object.keys(state.excluded).map(Number).filter(n => n > 0);
     const payload = {
-      version: 1,
-      exportedAt: new Date().toISOString(),
+      v: 2,
+      t: new Date().toISOString().slice(0, 10),
       config: state.config,
       folders: state.folders,
-      excluded: state.excluded,
+      excluded: excludedArr,
     };
-    const jsonText = JSON.stringify(payload, null, 2);
+    // Compact single-line JSON (cuts size by ~75% vs pretty-printed)
+    const jsonText = JSON.stringify(payload);
+    const filename = `steam-price-backup-${payload.t}.json`;
+
     if (window.Capacitor?.isNativePlatform?.()) {
-      try {
-        await navigator.clipboard.writeText(jsonText);
-        showToast('已复制备份 JSON，请粘贴到备忘录保存', 3500);
-        return;
-      } catch {
-        openBackupExportSheet(jsonText);
-        return;
-      }
+      openBackupExportSheet(jsonText, filename);
+      return;
     }
     const blob = new Blob([jsonText], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `steam-price-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+    showToast(`已下载 ${filename}`);
   });
 
   $('btn-import').addEventListener('click', () => {
@@ -2289,7 +2318,7 @@ function renderSettingsBody() {
       await navigator.clipboard.writeText(text);
       showToast(`已复制 ${ids.length} 个游戏 ID`);
     } catch {
-      prompt('请手动复制以下 AppID：', text);
+      openCopySheet(`收藏夹 AppID（共 ${ids.length} 个）`, text);
     }
   });
 
@@ -2438,7 +2467,7 @@ function renderBulkImportInput() {
       await navigator.clipboard.writeText(AI_IMPORT_PROMPT);
       showToast('已复制提示词，发给联网 AI 并贴上游戏名单即可');
     } catch {
-      prompt('请手动复制以下提示词：', AI_IMPORT_PROMPT);
+      openCopySheet('复制 AI 提示词', AI_IMPORT_PROMPT);
     }
   });
   $('import-body').querySelector('[data-close]').addEventListener('click', closeAllSheets);
@@ -2818,8 +2847,8 @@ function openBackupImportSheet() {
     </div>
   `;
   $('btn-bk-file').addEventListener('click', () => {
-    closeAllSheets();
     $('import-file').click();
+    closeAllSheets();
   });
   $('btn-bk-cancel').addEventListener('click', closeAllSheets);
   $('btn-bk-confirm').addEventListener('click', () => {
@@ -2833,12 +2862,68 @@ function openBackupImportSheet() {
   openSheet('backup-sheet');
 }
 
-function openBackupExportSheet(jsonText) {
+function openBackupExportSheet(jsonText, filename) {
   $('backup-sheet-title').textContent = '导出备份';
+  const kb = (new Blob([jsonText]).size / 1024).toFixed(1);
   $('backup-body').innerHTML = `
     <div class="set-group" style="margin-bottom:10px">
-      <label class="set-label" for="bk-text">请复制下方全部内容并保存到备忘录</label>
-      <textarea class="imp-textarea" id="bk-text" readonly style="height:170px;min-height:140px;max-height:220px;font-size:12px">${esc(jsonText)}</textarea>
+      <label class="set-label" for="bk-text">已压缩为紧凑格式（${jsonText.length} 字 · ${kb} KB）</label>
+      <textarea class="imp-textarea" id="bk-text" readonly style="height:150px;min-height:120px;max-height:200px;font-size:11.5px;word-break:break-all">${esc(jsonText)}</textarea>
+      <div class="set-hint">若收藏很多导致手机剪贴板截断，请优先点「分享/存文件」发给微信文件传输助手保存为 .json 文件，导入时选该文件即可。</div>
+    </div>
+    <div class="imp-footer">
+      <button class="btn-sec" id="btn-bk-share">分享/存文件</button>
+      <button class="btn-sec" id="btn-bk-select">复制全部</button>
+      <button class="btn-pri" id="btn-bk-done">完成</button>
+    </div>
+  `;
+  $('btn-bk-share').addEventListener('click', async () => {
+    try {
+      const file = new File([jsonText], filename, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Steam比价备份' });
+        showToast('已调起分享');
+        return;
+      }
+      if (navigator.share) {
+        await navigator.share({ title: 'Steam比价备份', text: jsonText });
+        showToast('已调起分享');
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+    // Fallback to file download
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('已尝试保存为 .json 文件');
+  });
+  $('btn-bk-select').addEventListener('click', async () => {
+    const el = $('bk-text');
+    try {
+      await navigator.clipboard.writeText(jsonText);
+      showToast(`已复制全部 ${jsonText.length} 字`);
+    } catch {
+      el.focus();
+      el.select();
+      document.execCommand('copy');
+      showToast(`已全选（${jsonText.length} 字），请点复制`);
+    }
+  });
+  $('btn-bk-done').addEventListener('click', closeAllSheets);
+  openSheet('backup-sheet');
+}
+
+function openCopySheet(title, text) {
+  $('backup-sheet-title').textContent = title;
+  $('backup-body').innerHTML = `
+    <div class="set-group" style="margin-bottom:10px">
+      <textarea class="imp-textarea" id="bk-text" readonly style="height:170px;min-height:130px;max-height:220px;font-size:12px">${esc(text)}</textarea>
     </div>
     <div class="imp-footer">
       <button class="btn-sec" id="btn-bk-select">全选复制</button>
@@ -2847,11 +2932,12 @@ function openBackupExportSheet(jsonText) {
   `;
   $('btn-bk-select').addEventListener('click', async () => {
     const el = $('bk-text');
-    el.select();
     try {
-      await navigator.clipboard.writeText(el.value);
-      showToast('已复制全部备份内容');
+      await navigator.clipboard.writeText(text);
+      showToast('已复制');
     } catch {
+      el.focus();
+      el.select();
       document.execCommand('copy');
       showToast('已全选，请点复制');
     }
@@ -2863,15 +2949,40 @@ function openBackupExportSheet(jsonText) {
 function applyBackupJson(text) {
   try {
     const data = JSON.parse(text);
-    if (data.config) {
-      state.config = { ...state.config, ...data.config };
+    const prevSteamId = state.config.steamid;
+    if (data.config && typeof data.config === 'object') {
+      const merged = { ...state.config, ...data.config };
+      merged.primaryRegion = REGION_MAP.has(merged.primaryRegion) ? merged.primaryRegion : 'CN';
+      const validSubs = Array.isArray(merged.subRegions)
+        ? [...new Set(merged.subRegions.filter(cc => REGION_MAP.has(cc)))]
+        : [];
+      merged.subRegions = validSubs.length ? validSubs : [...DEFAULT_SUB_REGIONS];
+      state.config = merged;
       saveConfig();
+      if (merged.steamid !== prevSteamId) {
+        state.wishlist = { appids: [], updatedAt: null };
+        saveWishlist();
+      }
     }
     if (Array.isArray(data.folders)) {
-      state.folders = data.folders;
+      state.folders = data.folders
+        .filter(f => f && typeof f.name === 'string')
+        .map((f, i) => ({
+          id: typeof f.id === 'string' && f.id ? f.id : `f_${Date.now()}_${i}`,
+          name: f.name.trim().slice(0, 20) || '收藏夹',
+          appids: [...new Set((Array.isArray(f.appids) ? f.appids : []).map(Number).filter(n => Number.isFinite(n) && n > 0))],
+        }));
       saveFolders();
     }
-    if (data.excluded && typeof data.excluded === 'object') {
+    if (Array.isArray(data.excluded)) {
+      const obj = {};
+      for (const id of data.excluded) {
+        const n = Number(id);
+        if (n > 0) obj[n] = true;
+      }
+      state.excluded = obj;
+      saveExcluded();
+    } else if (data.excluded && typeof data.excluded === 'object') {
       state.excluded = data.excluded;
       saveExcluded();
     }
@@ -2881,7 +2992,7 @@ function applyBackupJson(text) {
     showToast('备份导入成功');
     return true;
   } catch {
-    showToast('备份文件格式无效，请检查是否复制完整');
+    showToast('备份内容不完整或格式无效，请检查是否被剪贴板截断', 3500);
     return false;
   }
 }

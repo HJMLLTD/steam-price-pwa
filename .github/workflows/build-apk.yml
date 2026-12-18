@@ -33,6 +33,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-cap6-${{ runner.os }}-v1
+          restore-keys: |
+            gradle-cap6-${{ runner.os }}-
+
       - name: Prepare web assets
         run: node scripts/prepare-www.mjs
 
@@ -59,19 +69,25 @@ jobs:
             cp "$RES/mipmap-$dpi/ic_launcher.png" "$RES/mipmap-$dpi/ic_launcher_foreground.png"
           done
 
-      - name: Bump version number
+      - name: Bump version & add Google Maven mirror (avoid 429)
         env:
           RUN_NUM: ${{ github.run_number }}
         run: |
-          node --input-type=commonjs -e "
-            const fs = require('fs');
-            const p = 'android/app/build.gradle';
-            const n = Number(process.env.RUN_NUM || '1');
-            let g = fs.readFileSync(p, 'utf8');
-            g = g.replace(/versionCode\s+\d+/, 'versionCode ' + n);
-            g = g.replace(/versionName\s+\"[^\"]*\"/, 'versionName \"1.0.' + n + '\"');
-            fs.writeFileSync(p, g, 'utf8');
-          "
+          node --input-type=commonjs - <<'EOF'
+          const fs = require('fs');
+          const n = Number(process.env.RUN_NUM || '1');
+          const appGradle = 'android/app/build.gradle';
+          let g = fs.readFileSync(appGradle, 'utf8');
+          g = g.replace(/versionCode\s+\d+/, 'versionCode ' + n);
+          g = g.replace(/versionName\s+"[^"]*"/, 'versionName "1.0.' + n + '"');
+          fs.writeFileSync(appGradle, g, 'utf8');
+
+          const rootGradle = 'android/build.gradle';
+          let rg = fs.readFileSync(rootGradle, 'utf8');
+          const mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n        mavenCentral()";
+          rg = rg.replace(/mavenCentral\(\)/g, mirror);
+          fs.writeFileSync(rootGradle, rg, 'utf8');
+          EOF
 
       - name: Build Debug APK
         run: |
