@@ -1,6 +1,7 @@
 // Shared region metadata, fallback FX rates, and helper utilities.
 
 export const REGION_CATALOG = [
+  // 默认 7 区
   { key: 'cn', cc: 'CN', name: '中国区', short: '国区', flag: '🇨🇳', curr: 'CNY', symbol: '¥' },
   { key: 'ua', cc: 'UA', name: '乌克兰区', short: '乌区', flag: '🇺🇦', curr: 'UAH', symbol: '₴' },
   { key: 'in', cc: 'IN', name: '印度区', short: '印区', flag: '🇮🇳', curr: 'INR', symbol: '₹' },
@@ -8,16 +9,22 @@ export const REGION_CATALOG = [
   { key: 'ru', cc: 'RU', name: '俄罗斯区', short: '俄区', flag: '🇷🇺', curr: 'RUB', symbol: '₽' },
   { key: 'ar', cc: 'AR', name: '阿根廷区', short: '阿区', flag: '🇦🇷', curr: 'USD', symbol: '$' },
   { key: 'tr', cc: 'TR', name: '土耳其区', short: '土区', flag: '🇹🇷', curr: 'USD', symbol: '$' },
+  // 港台
   { key: 'hk', cc: 'HK', name: '香港区', short: '港区', flag: '🇭🇰', curr: 'HKD', symbol: 'HK$' },
   { key: 'tw', cc: 'TW', name: '台湾区', short: '台区', flag: '🇹🇼', curr: 'TWD', symbol: 'NT$' },
-  { key: 'jp', cc: 'JP', name: '日本区', short: '日区', flag: '🇯🇵', curr: 'JPY', symbol: '¥' },
-  { key: 'us', cc: 'US', name: '美国区', short: '美区', flag: '🇺🇸', curr: 'USD', symbol: '$' },
-  { key: 'gb', cc: 'GB', name: '英国区', short: '英区', flag: '🇬🇧', curr: 'GBP', symbol: '£' },
-  { key: 'kz', cc: 'KZ', name: '哈萨克斯坦', short: '哈区', flag: '🇰🇿', curr: 'KZT', symbol: '₸' },
-  { key: 'br', cc: 'BR', name: '巴西区', short: '巴区', flag: '🇧🇷', curr: 'BRL', symbol: 'R$' },
-  { key: 'vn', cc: 'VN', name: '越南区', short: '越区', flag: '🇻🇳', curr: 'VND', symbol: '₫' },
-  { key: 'kr', cc: 'KR', name: '韩国区', short: '韩区', flag: '🇰🇷', curr: 'KRW', symbol: '₩' },
-  { key: 'sg', cc: 'SG', name: '新加坡区', short: '新区', flag: '🇸🇬', curr: 'SGD', symbol: 'S$' },
+  // 第一梯队低价区
+  { key: 'pk', cc: 'PK', name: '巴基斯坦', short: '巴基', flag: '🇵🇰', curr: 'USD', symbol: '$' },
+  { key: 'uz', cc: 'UZ', name: '乌兹别克', short: '乌兹', flag: '🇺🇿', curr: 'USD', symbol: '$' },
+  { key: 'za', cc: 'ZA', name: '南非区', short: '南非', flag: '🇿🇦', curr: 'ZAR', symbol: 'R' },
+  { key: 'ph', cc: 'PH', name: '菲律宾区', short: '菲区', flag: '🇵🇭', curr: 'PHP', symbol: '₱' },
+  { key: 'cl', cc: 'CL', name: '智利区', short: '智利', flag: '🇨🇱', curr: 'CLP', symbol: 'CLP$' },
+  { key: 'co', cc: 'CO', name: '哥伦比亚', short: '哥区', flag: '🇨🇴', curr: 'COP', symbol: 'COL$' },
+  // 第二梯队低价区
+  { key: 'my', cc: 'MY', name: '马来西亚', short: '马区', flag: '🇲🇾', curr: 'MYR', symbol: 'RM' },
+  { key: 'th', cc: 'TH', name: '泰国区', short: '泰区', flag: '🇹🇭', curr: 'THB', symbol: '฿' },
+  { key: 'pe', cc: 'PE', name: '秘鲁区', short: '秘鲁', flag: '🇵🇪', curr: 'PEN', symbol: 'S/.' },
+  { key: 'mx', cc: 'MX', name: '墨西哥区', short: '墨区', flag: '🇲🇽', curr: 'MXN', symbol: 'Mex$' },
+  { key: 'cr', cc: 'CR', name: '哥斯达黎加', short: '哥斯', flag: '🇨🇷', curr: 'CRC', symbol: '₡' },
 ];
 
 export const REGION_MAP = new Map(REGION_CATALOG.map(r => [r.cc, r]));
@@ -32,13 +39,15 @@ export const FALLBACK_FX = {
   RUB: 90.0,
   HKD: 7.78,
   TWD: 32.5,
-  JPY: 152.0,
-  GBP: 0.79,
-  KZT: 500.0,
-  BRL: 5.8,
-  VND: 25400,
-  KRW: 1400,
-  SGD: 1.34,
+  ZAR: 18.2,
+  PHP: 58.0,
+  CLP: 960.0,
+  COP: 4300.0,
+  MYR: 4.45,
+  THB: 34.5,
+  PEN: 3.75,
+  MXN: 20.2,
+  CRC: 510.0,
 };
 
 export const UA_HEADER = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36';

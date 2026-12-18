@@ -66,7 +66,7 @@ export default async function handler(req, res) {
     if (!appids.length) return sendJson(res, 200, { items: {}, fetchedAt: new Date().toISOString() });
 
     const primary = String(body.primaryRegion || 'CN').toUpperCase();
-    const rawRegions = Array.isArray(body.regions) && body.regions.length ? body.regions : ['CN', 'UA', 'IN', 'ID', 'RU', 'AR', 'TR'];
+    const rawRegions = Array.isArray(body.regions) && body.regions.length ? body.regions : ['CN', 'UA', 'IN', 'ID', 'PK', 'UZ', 'ZA'];
     const regionSet = new Set(rawRegions.map(c => String(c).toUpperCase()).filter(c => REGION_MAP.has(c)));
     regionSet.add(REGION_MAP.has(primary) ? primary : 'CN');
     const regions = [...regionSet];

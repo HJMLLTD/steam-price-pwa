@@ -17,11 +17,11 @@ const ALERT_LEVEL = (process.env.ALERT_LEVEL || 'low').trim().toLowerCase(); // 
 const APP_URL = (process.env.APP_URL || '').trim();
 const SEND_EMPTY = String(process.env.SEND_EMPTY || '').toLowerCase() === 'true';
 
-const REGIONS = (process.env.REGIONS || 'CN,UA,IN,ID,RU,AR,TR')
+const REGIONS = (process.env.REGIONS || 'CN,UA,IN,ID,PK,UZ,ZA')
   .split(/[,\s]+/)
   .map(s => s.trim().toUpperCase())
   .filter(cc => REGION_MAP.has(cc));
-if (!REGIONS.length) REGIONS.push('CN', 'UA', 'IN', 'ID', 'RU', 'AR', 'TR');
+if (!REGIONS.length) REGIONS.push('CN', 'UA', 'IN', 'ID', 'PK', 'UZ', 'ZA');
 
 async function fetchFx() {
   try {

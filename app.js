@@ -1,6 +1,7 @@
 // Steam Price Tracker PWA - Frontend Logic
 
 const REGION_CATALOG = [
+  // 默认 7 区
   { cc: 'CN', name: '中国区', short: '国区', flag: '🇨🇳', curr: 'CNY', symbol: '¥' },
   { cc: 'UA', name: '乌克兰区', short: '乌区', flag: '🇺🇦', curr: 'UAH', symbol: '₴' },
   { cc: 'IN', name: '印度区', short: '印区', flag: '🇮🇳', curr: 'INR', symbol: '₹' },
@@ -8,25 +9,31 @@ const REGION_CATALOG = [
   { cc: 'RU', name: '俄罗斯区', short: '俄区', flag: '🇷🇺', curr: 'RUB', symbol: '₽' },
   { cc: 'AR', name: '阿根廷区', short: '阿区', flag: '🇦🇷', curr: 'USD', symbol: '$' },
   { cc: 'TR', name: '土耳其区', short: '土区', flag: '🇹🇷', curr: 'USD', symbol: '$' },
+  // 港台
   { cc: 'HK', name: '香港区', short: '港区', flag: '🇭🇰', curr: 'HKD', symbol: 'HK$' },
   { cc: 'TW', name: '台湾区', short: '台区', flag: '🇹🇼', curr: 'TWD', symbol: 'NT$' },
-  { cc: 'JP', name: '日本区', short: '日区', flag: '🇯🇵', curr: 'JPY', symbol: '¥' },
-  { cc: 'US', name: '美国区', short: '美区', flag: '🇺🇸', curr: 'USD', symbol: '$' },
-  { cc: 'GB', name: '英国区', short: '英区', flag: '🇬🇧', curr: 'GBP', symbol: '£' },
-  { cc: 'KZ', name: '哈萨克斯坦', short: '哈区', flag: '🇰🇿', curr: 'KZT', symbol: '₸' },
-  { cc: 'BR', name: '巴西区', short: '巴区', flag: '🇧🇷', curr: 'BRL', symbol: 'R$' },
-  { cc: 'VN', name: '越南区', short: '越区', flag: '🇻🇳', curr: 'VND', symbol: '₫' },
-  { cc: 'KR', name: '韩国区', short: '韩区', flag: '🇰🇷', curr: 'KRW', symbol: '₩' },
-  { cc: 'SG', name: '新加坡区', short: '新区', flag: '🇸🇬', curr: 'SGD', symbol: 'S$' },
+  // 第一梯队低价区
+  { cc: 'PK', name: '巴基斯坦', short: '巴基', flag: '🇵🇰', curr: 'USD', symbol: '$' },
+  { cc: 'UZ', name: '乌兹别克', short: '乌兹', flag: '🇺🇿', curr: 'USD', symbol: '$' },
+  { cc: 'ZA', name: '南非区', short: '南非', flag: '🇿🇦', curr: 'ZAR', symbol: 'R' },
+  { cc: 'PH', name: '菲律宾区', short: '菲区', flag: '🇵🇭', curr: 'PHP', symbol: '₱' },
+  { cc: 'CL', name: '智利区', short: '智利', flag: '🇨🇱', curr: 'CLP', symbol: 'CLP$' },
+  { cc: 'CO', name: '哥伦比亚', short: '哥区', flag: '🇨🇴', curr: 'COP', symbol: 'COL$' },
+  // 第二梯队低价区
+  { cc: 'MY', name: '马来西亚', short: '马区', flag: '🇲🇾', curr: 'MYR', symbol: 'RM' },
+  { cc: 'TH', name: '泰国区', short: '泰区', flag: '🇹🇭', curr: 'THB', symbol: '฿' },
+  { cc: 'PE', name: '秘鲁区', short: '秘鲁', flag: '🇵🇪', curr: 'PEN', symbol: 'S/.' },
+  { cc: 'MX', name: '墨西哥区', short: '墨区', flag: '🇲🇽', curr: 'MXN', symbol: 'Mex$' },
+  { cc: 'CR', name: '哥斯达黎加', short: '哥斯', flag: '🇨🇷', curr: 'CRC', symbol: '₡' },
 ];
 const REGION_MAP = new Map(REGION_CATALOG.map(r => [r.cc, r]));
-const DEFAULT_SUB_REGIONS = ['CN', 'UA', 'IN', 'ID', 'RU', 'AR', 'TR'];
+const DEFAULT_SUB_REGIONS = ['CN', 'UA', 'IN', 'ID', 'PK', 'UZ', 'ZA'];
 const DEFAULT_STEAM_ID = '';
 
 const FALLBACK_FX = {
   USD: 1, CNY: 7.20, UAH: 42.0, INR: 85.0, IDR: 16200, RUB: 90.0,
-  HKD: 7.78, TWD: 32.5, JPY: 152.0, GBP: 0.79, KZT: 500.0,
-  BRL: 5.8, VND: 25400, KRW: 1400, SGD: 1.34,
+  HKD: 7.78, TWD: 32.5, ZAR: 18.2, PHP: 58.0, CLP: 960.0, COP: 4300.0,
+  MYR: 4.45, THB: 34.5, PEN: 3.75, MXN: 20.2, CRC: 510.0,
 };
 
 const STORAGE_KEYS = {
@@ -35,6 +42,7 @@ const STORAGE_KEYS = {
   excluded: 'sp_excluded_v1',
   wishlist: 'sp_wishlist_v1',
   games: 'sp_games_v1',
+  history: 'sp_history_v1',
   fx: 'sp_fx_v1',
 };
 
@@ -42,6 +50,7 @@ const state = {
   config: {
     steamid: DEFAULT_STEAM_ID,
     bgmToken: '',
+    itadKey: '',
     primaryRegion: 'CN',
     subRegions: [...DEFAULT_SUB_REGIONS],
     theme: 'light',
@@ -51,13 +60,16 @@ const state = {
   excluded: {},
   wishlist: { appids: [], updatedAt: null },
   games: {},
+  history: {}, // { [appid]: { country, currency, points, fetchedAt, stats } }
   fx: { rates: { ...FALLBACK_FX }, updatedAt: null },
 
   activeSource: 'wishlist', // 'wishlist' | '__excluded__' | folder.id
-  filter: 'all',            // 'all' | 'none' | 'discount' | 'low' | 'new_low'
+  filter: 'all',            // 'all' | 'none' | 'discount' | 'normal_low' | 'low' | 'new_low'
   groupByCheapest: false,   // independent toggle: group games by cheapest current-price region
   sort: 'discount',         // 'price' | 'discount'
   sortDir: 'desc',          // 'asc' | 'desc'
+  chartRange: '1y',         // '6m' | '1y' | '2y' | 'all'
+  chartMode: 'price',       // 'price' | 'cut'
   localQuery: '',
   isRefreshing: false,
   searchResults: [],
@@ -101,6 +113,7 @@ function loadState() {
   state.excluded = loadJson(STORAGE_KEYS.excluded, {});
   state.wishlist = loadJson(STORAGE_KEYS.wishlist, { appids: [], updatedAt: null });
   state.games = loadJson(STORAGE_KEYS.games, {});
+  state.history = loadJson(STORAGE_KEYS.history, {});
   const fx = loadJson(STORAGE_KEYS.fx, null);
   if (fx?.rates?.CNY) state.fx = { ...fx, rates: { ...FALLBACK_FX, ...fx.rates } };
 }
@@ -110,6 +123,9 @@ function saveFolders() { saveJson(STORAGE_KEYS.folders, state.folders); }
 function saveExcluded() { saveJson(STORAGE_KEYS.excluded, state.excluded); }
 function saveWishlist() { saveJson(STORAGE_KEYS.wishlist, state.wishlist); }
 function saveGames() { saveJson(STORAGE_KEYS.games, state.games); }
+function saveHistory() {
+  saveJson(STORAGE_KEYS.history, state.history);
+}
 function saveFx() { saveJson(STORAGE_KEYS.fx, state.fx); }
 
 // ---------------- Helpers ----------------
@@ -142,11 +158,12 @@ function toCny(amount, curr) {
 
 function fmtMoney(amount, curr, compact = false) {
   if (amount == null || !Number.isFinite(amount)) return '—';
-  const zeroDec = ['JPY', 'KRW', 'IDR', 'VND', 'KZT', 'TWD'].includes(curr);
+  const zeroDec = ['JPY', 'KRW', 'IDR', 'VND', 'KZT', 'TWD', 'CLP', 'COP', 'CRC'].includes(curr);
   const symMap = {
     CNY: '¥', USD: '$', UAH: '₴', INR: '₹', IDR: 'Rp', RUB: '₽',
-    HKD: 'HK$', TWD: 'NT$', JPY: '¥', GBP: '£', KZT: '₸',
-    BRL: 'R$', VND: '₫', KRW: '₩', SGD: 'S$',
+    HKD: 'HK$', TWD: 'NT$', ZAR: 'R', PHP: '₱', CLP: 'CLP$', COP: 'COL$',
+    MYR: 'RM', THB: '฿', PEN: 'S/.', MXN: 'Mex$', CRC: '₡',
+    JPY: '¥', GBP: '£',
   };
   const sym = symMap[curr] || `${curr} `;
   if (zeroDec) {
@@ -384,6 +401,7 @@ function evaluateGame(appid) {
   }
 
   const lowCut = g.lowCut != null ? Number(g.lowCut) : null;
+  const histStats = state.history[appid]?.stats || null;
   let level = 'none';
   let levelLabel = '无折扣';
   if (maxCut > 0) {
@@ -403,6 +421,10 @@ function evaluateGame(appid) {
         level = 'match_low';
         levelLabel = '平史低';
       }
+    } else if (histStats?.hasSpecial && histStats.normalLowCut != null && maxCut >= histStats.normalLowCut) {
+      // Below a rare/one-off special low, but matches/beats the recurring regular low
+      level = 'normal_low';
+      levelLabel = '常规史低';
     } else {
       level = 'disc';
       levelLabel = '折扣中';
@@ -502,6 +524,7 @@ function renderFilters(evaluated) {
     all: visible.length,
     none: visible.filter(x => x.level === 'none').length,
     discount: visible.filter(x => x.curCut > 0).length,
+    normal_low: visible.filter(x => x.level === 'normal_low').length,
     low: visible.filter(x => x.level === 'match_low' || x.level === 'new_low').length,
     new_low: visible.filter(x => x.level === 'new_low').length,
   };
@@ -509,6 +532,7 @@ function renderFilters(evaluated) {
     { key: 'all', label: '全部', cls: '' },
     { key: 'none', label: '无折扣', cls: '' },
     { key: 'discount', label: '当前折扣', cls: 'c-disc' },
+    { key: 'normal_low', label: '常规史低', cls: 'c-norm' },
     { key: 'low', label: '平/新史低', cls: 'c-low' },
     { key: 'new_low', label: '新史低', cls: 'c-new' },
   ];
@@ -544,6 +568,7 @@ function cardHtml(ev) {
   let badgeHtml = `<span class="badge none">无折扣</span>`;
   if (level === 'new_low') badgeHtml = `<span class="badge new-low">-${curCut}% 新史低</span>`;
   else if (level === 'match_low') badgeHtml = `<span class="badge match-low">-${curCut}% 平史低</span>`;
+  else if (level === 'normal_low') badgeHtml = `<span class="badge norm-low">-${curCut}% 常规史低</span>`;
   else if (level === 'disc') badgeHtml = `<span class="badge disc">-${curCut}% 折扣中</span>`;
 
   // Primary current price (CNY first for foreign regions, local currency as subtext)
@@ -665,6 +690,7 @@ function renderListOnly() {
   if (!isExcludedTab && state.config.hideExcluded) items = items.filter(x => !x.excluded);
   if (state.filter === 'none') items = items.filter(x => x.level === 'none');
   else if (state.filter === 'discount') items = items.filter(x => x.curCut > 0);
+  else if (state.filter === 'normal_low') items = items.filter(x => x.level === 'normal_low');
   else if (state.filter === 'low') items = items.filter(x => x.level === 'match_low' || x.level === 'new_low');
   else if (state.filter === 'new_low') items = items.filter(x => x.level === 'new_low');
 
@@ -735,7 +761,7 @@ function renderListOnly() {
 
   const dirMul = state.sortDir === 'asc' ? 1 : -1;
   const sortList = (list, useCheapestPrice = false) => {
-    const rank = { new_low: 3, match_low: 2, disc: 1, none: 0 };
+    const rank = { new_low: 4, match_low: 3, normal_low: 2, disc: 1, none: 0 };
     list.sort((a, b) => {
       if (state.sort === 'price') {
         const av = (useCheapestPrice ? a.cheapCny : a.primaryCny) ?? Infinity;
@@ -889,6 +915,23 @@ async function fetchPricesBatch(appids, onProgress) {
         histByRegion: { ...(prev.histByRegion || {}), ...(item.histByRegion || {}) },
         updatedAt: j.fetchedAt,
       };
+      // Append today's price change to cached ITAD history locally (0 extra ITAD requests)
+      const hc = state.history[id];
+      if (hc && Array.isArray(hc.points) && hc.points.length) {
+        const refCC = hc.country || primary;
+        const p = state.games[id].prices?.[refCC] || (refCC === 'US' ? state.games[id].prices?._US_REF : null) || state.games[id].prices?.[primary];
+        if (p && p.final != null && p.orig != null) {
+          const last = hc.points[hc.points.length - 1];
+          const sameCurr = !hc.currency || hc.currency === p.curr;
+          const nextPrice = sameCurr ? p.final : last[1];
+          const nextReg = sameCurr ? p.orig : last[2];
+          if (last[3] !== p.disc || (sameCurr && (last[1] !== nextPrice || last[2] !== nextReg))) {
+            hc.points.push([Date.now(), nextPrice, nextReg, p.disc]);
+            hc.stats = analyzeHistory(hc.points);
+            saveHistory();
+          }
+        }
+      }
     }
     done += chunk.length;
     if (onProgress) onProgress(done, appids.length);
@@ -1134,6 +1177,7 @@ async function openDetailSheet(appid) {
   await Promise.all([
     fetchDetailHistLows(appid),
     fetchBgmNameForApp(appid),
+    fetchHistoryForApp(appid, false),
   ]);
   if (state.openDetailAppid !== appid) return;
   renderDetailContent(appid, false);
@@ -1267,6 +1311,7 @@ function renderDetailContent(appid, loadingHist) {
   let badgeHtml = `<span class="badge none">无折扣</span>`;
   if (ev.level === 'new_low') badgeHtml = `<span class="badge new-low">-${ev.curCut}% 新史低</span>`;
   else if (ev.level === 'match_low') badgeHtml = `<span class="badge match-low">-${ev.curCut}% 平史低</span>`;
+  else if (ev.level === 'normal_low') badgeHtml = `<span class="badge norm-low">-${ev.curCut}% 常规史低</span>`;
   else if (ev.level === 'disc') badgeHtml = `<span class="badge disc">-${ev.curCut}% 折扣中</span>`;
 
   const subRegions = state.config.subRegions;
@@ -1357,6 +1402,8 @@ function renderDetailContent(appid, loadingHist) {
       史低价优先展示接口记录的真实历史最低成交价；带 <b>≈</b> 表示该接口暂无该区当前币种独立史低记录（如乌/俄/阿/土/港），已自动按「当前原价 × 史低折扣」推算。
     </div>
 
+    <div class="chart-section" id="detail-chart-section"></div>
+
     <div class="detail-links">
       <button class="btn-sec" id="detail-fav-btn">${savedCnt ? `★ 管理收藏 (${savedCnt})` : '☆ 加入收藏夹'}</button>
       <a class="btn-sec" href="https://store.steampowered.com/app/${appid}/" target="_blank" rel="noopener">Steam 商店</a>
@@ -1365,6 +1412,491 @@ function renderDetailContent(appid, loadingHist) {
   `;
 
   $('detail-fav-btn').addEventListener('click', () => openFolderPicker(appid));
+  renderPriceChart(appid, loadingHist);
+}
+
+// ---------------- Price History & Regular Low (ITAD) ----------------
+
+// Rule B: maxCut is treated as a rare/special one-off low if:
+//   - it appeared only once (count === 1), AND
+//   - (more than 180 days ago OR followed by >= 2 smaller sales).
+// Then the best recurring cut (count >= 2, or second-highest cut) becomes `normalLowCut` ("常规史低").
+function analyzeHistory(points) {
+  if (!Array.isArray(points) || !points.length) return null;
+  const sales = []; // merged independent discount events: { cut, startMs, endMs }
+  let cur = null;
+  for (let i = 0; i < points.length; i++) {
+    const [ts, , , cutRaw] = points[i];
+    const cut = Number(cutRaw || 0);
+    if (cut > 0) {
+      if (cur && cur.cut === cut && (ts - cur.endMs) <= 45 * 86400 * 1000) {
+        cur.endMs = ts;
+      } else {
+        if (cur) sales.push(cur);
+        cur = { cut, startMs: ts, endMs: ts };
+      }
+    } else if (cur) {
+      // Returned to full price between sales
+      cur.endMs = ts;
+      sales.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) {
+    cur.endMs = Math.max(cur.endMs, Date.now());
+    sales.push(cur);
+  }
+  if (!sales.length) return { hasSpecial: false, maxCut: 0, maxCount: 0, normalLowCut: null, salesCount: 0 };
+
+  const countByCut = new Map();
+  let maxCut = 0;
+  for (const s of sales) {
+    countByCut.set(s.cut, (countByCut.get(s.cut) || 0) + 1);
+    if (s.cut > maxCut) maxCut = s.cut;
+  }
+  const maxSales = sales.filter(s => s.cut === maxCut);
+  const maxCount = maxSales.length;
+  const maxLast = maxSales[maxSales.length - 1];
+  const daysSinceMax = (Date.now() - maxLast.endMs) / (86400 * 1000);
+  const laterSmallerCount = sales.filter(s => s.startMs > maxLast.startMs && s.cut < maxCut).length;
+
+  const isSpecial = maxCount === 1 && (daysSinceMax > 180 || laterSmallerCount >= 2);
+  let normalLowCut = null;
+  let normalLowCount = 0;
+  if (isSpecial) {
+    const otherCuts = [...countByCut.keys()].filter(c => c < maxCut && c > 0).sort((a, b) => b - a);
+    const recurring = otherCuts.find(c => (countByCut.get(c) || 0) >= 2);
+    normalLowCut = recurring != null ? recurring : (otherCuts[0] ?? null);
+    if (normalLowCut != null) normalLowCount = countByCut.get(normalLowCut) || 0;
+  }
+
+  return {
+    hasSpecial: isSpecial && normalLowCut != null,
+    specialLowCut: isSpecial && normalLowCut != null ? maxCut : null,
+    specialLowDate: isSpecial && normalLowCut != null ? new Date(maxLast.startMs).toISOString().slice(0, 10) : null,
+    normalLowCut,
+    normalLowCount,
+    maxCut,
+    maxCount,
+    salesCount: sales.length,
+  };
+}
+
+const ITAD_FALLBACK_ONLY = new Set(['UA', 'RU', 'AR', 'TR', 'HK', 'PK', 'UZ']);
+const effectiveItadCC = (cc) => ITAD_FALLBACK_ONLY.has(cc) ? 'US' : cc;
+
+async function fetchHistoryForApp(appid, force = false) {
+  const key = (state.config.itadKey || '').trim();
+  if (!key) return { needKey: true };
+  const primary = state.config.primaryRegion;
+  const effCC = effectiveItadCC(primary);
+  const cached = state.history[appid];
+  const savedUuid = cached?.uuid || state.games[appid]?.itadUuid || '';
+  if (!force && cached && cached.fetchedAt && effectiveItadCC(cached.reqCC || cached.country) === effCC) {
+    return { cached: true, found: cached.points?.length > 0 };
+  }
+  const uuidParam = savedUuid ? `&uuid=${encodeURIComponent(savedUuid)}` : '';
+  try {
+    const r = await fetch(`/api/history?appid=${appid}&cc=${encodeURIComponent(primary)}${uuidParam}`, {
+      headers: { 'x-itad-key': key },
+    });
+    if (!r.ok) return { error: `HTTP ${r.status}`, rateLimited: r.status === 429 };
+    const j = await r.json();
+    // Persist discovered UUID even if subsequent history fetch hits 429
+    if (j.uuid && state.games[appid]) {
+      state.games[appid].itadUuid = j.uuid;
+      saveGames();
+    }
+    if (j.authError) return { authError: true, error: j.error || 'ITAD API Key 无效' };
+    if (j.rateLimited) return { rateLimited: true };
+    if (j.error) return { error: j.error };
+
+    const points = Array.isArray(j.points) ? j.points : [];
+    const stats = analyzeHistory(points);
+    state.history[appid] = {
+      uuid: j.uuid || savedUuid || '',
+      reqCC: effCC,
+      country: j.country || effCC,
+      currency: j.currency || null,
+      points,
+      stats,
+      fetchedAt: Date.now(),
+    };
+    saveHistory();
+    return { found: points.length > 0, stats };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+async function batchSyncHistory() {
+  if (state.isRefreshing) return;
+  const key = (state.config.itadKey || '').trim();
+  if (!key) {
+    showToast('请先在上方填入 ITAD API Key');
+    $('set-itadkey')?.focus();
+    return;
+  }
+  const allIds = [...new Set([
+    ...(state.wishlist.appids || []),
+    ...state.folders.flatMap(f => f.appids || []),
+  ])];
+  const effCC = effectiveItadCC(state.config.primaryRegion);
+  const isStale = (id) => {
+    const c = state.history[id];
+    return !c || !c.fetchedAt || effectiveItadCC(c.reqCC || c.country) !== effCC;
+  };
+
+  // Priority 1: only games currently discounted & NOT already new/match hist low (only these can become "常规史低")
+  const discCandidates = allIds.filter(id => {
+    if (!isStale(id)) return false;
+    const ev = evaluateGame(id);
+    return ev.curCut > 0 && ev.level !== 'new_low' && ev.level !== 'match_low';
+  });
+
+  let targets = discCandidates;
+  let modeLabel = '打折游戏';
+  if (!targets.length) {
+    const otherStale = allIds.filter(isStale);
+    if (!otherStale.length) {
+      if (!confirm(`全部 ${allIds.length} 款游戏都已缓存历史曲线。\n要强制刷新当前打折游戏的最新曲线吗？（否则保持现有缓存即可）`)) return;
+      const forceDisc = allIds.filter(id => evaluateGame(id).curCut > 0).slice(0, 40);
+      if (!forceDisc.length) {
+        showToast('当前没有正在打折的游戏');
+        return;
+      }
+      targets = forceDisc;
+      modeLabel = '打折游戏';
+    } else {
+      const batchSize = Math.min(40, otherStale.length);
+      if (!confirm(`当前打折游戏均已同步。\nITAD 免费限额为 100 次 / 5 分钟，是否继续同步其余未缓存游戏（本次最多 ${batchSize} 款，剩余 ${otherStale.length} 款）？`)) return;
+      targets = otherStale.slice(0, batchSize);
+      modeLabel = '历史曲线';
+    }
+  } else if (targets.length > 40) {
+    targets = targets.slice(0, 40);
+  }
+
+  closeAllSheets();
+  state.isRefreshing = true;
+  const btn = $('btn-refresh');
+  btn.disabled = true;
+  let done = 0;
+  let okCnt = 0;
+  let cursor = 0;
+  let stopReason = null;
+  setProgress(true, 4, `同步 ITAD ${modeLabel} 0 / ${targets.length}...`);
+
+  const worker = async () => {
+    while (cursor < targets.length && !stopReason) {
+      const id = targets[cursor++];
+      const res = await fetchHistoryForApp(id, true);
+      if (res.authError) {
+        stopReason = res.error || 'ITAD API Key 无效，已停止同步';
+        return;
+      }
+      if (res.rateLimited) {
+        stopReason = `已触发 ITAD 限流（100次/5分钟），已保存 ${okCnt} 款，请 5 分钟后再点继续`;
+        return;
+      }
+      if (res.found) okCnt++;
+      done++;
+      const pct = Math.max(4, Math.round((done / targets.length) * 100));
+      setProgress(true, pct, `同步 ITAD ${modeLabel} ${done} / ${targets.length}（有效 ${okCnt} 款）...`);
+      await new Promise(r => setTimeout(r, 300));
+    }
+  };
+
+  try {
+    await Promise.all([worker(), worker()]);
+    renderListOnly();
+    if (stopReason) {
+      showToast(stopReason, 4500);
+    } else {
+      const normCnt = allIds.filter(id => evaluateGame(id).level === 'normal_low').length;
+      showToast(`同步完成：有效 ${okCnt} / ${targets.length} 款${normCnt ? `（当前常规史低 ${normCnt} 款）` : ''}`, 3500);
+    }
+  } finally {
+    state.isRefreshing = false;
+    btn.disabled = false;
+    setTimeout(() => setProgress(false), 400);
+  }
+}
+
+function fmtDateFull(ms) {
+  const d = new Date(ms);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function fmtDateShort(ms) {
+  const d = new Date(ms);
+  const pad = n => String(n).padStart(2, '0');
+  return `${String(d.getFullYear()).slice(2)}/${pad(d.getMonth() + 1)}`;
+}
+
+function renderPriceChart(appid, loading) {
+  const box = $('detail-chart-section');
+  if (!box) return;
+  const key = (state.config.itadKey || '').trim();
+  if (!key) {
+    box.innerHTML = `
+      <div class="chart-empty">
+        <div style="margin-bottom:8px">填入免费的 <b>ITAD API Key</b> 即可在此查看价格时间图，并启用「常规史低」分类。</div>
+        <button class="btn-sec" id="btn-chart-goto-set" style="font-size:12px;padding:6px 12px">去设置填写</button>
+      </div>
+    `;
+    $('btn-chart-goto-set')?.addEventListener('click', () => {
+      openSettingsSheet();
+      setTimeout(() => $('set-itadkey')?.focus(), 180);
+    });
+    return;
+  }
+
+  const cached = state.history[appid];
+  if (!cached && loading) {
+    box.innerHTML = `<div class="chart-empty">正在加载历史价格时间图...</div>`;
+    return;
+  }
+  if (!cached || !cached.points?.length) {
+    box.innerHTML = `<div class="chart-empty">ITAD 暂无该游戏的 Steam 历史价格记录。</div>`;
+    return;
+  }
+
+  const g = state.games[appid] || {};
+  const primaryCC = state.config.primaryRegion;
+  const pMeta = REGION_MAP.get(primaryCC) || { short: primaryCC, curr: 'CNY' };
+  const primaryP = g.prices?.[primaryCC];
+  const exactCurrency = cached.currency === pMeta.curr;
+  const isPriceMode = state.chartMode === 'price';
+  const now = Date.now();
+  const rangeMap = { '6m': 183, '1y': 366, '2y': 731, 'all': null };
+  const days = rangeMap[state.chartRange];
+  const minTs = days ? now - days * 86400 * 1000 : cached.points[0][0];
+
+  // Convert raw [ts, price, regular, cut] into displayable points { ts, cny, cut, estimated }
+  const allPts = cached.points.map(([ts, price, regular, cut]) => {
+    let cny = null;
+    let estimated = false;
+    if (exactCurrency) {
+      cny = toCny(price, cached.currency);
+    } else if (primaryP?.orig > 0) {
+      cny = toCny(primaryP.orig * (1 - cut / 100), primaryP.curr);
+      estimated = true;
+    } else if (cached.currency) {
+      cny = toCny(price, cached.currency);
+      estimated = true;
+    }
+    return { ts, cny: cny != null ? +cny.toFixed(2) : 0, cut: Number(cut || 0), estimated };
+  });
+
+  // Slice to selected range, preserving the state right before minTs for a true step chart
+  let before = null;
+  const inRange = [];
+  for (const pt of allPts) {
+    if (pt.ts < minTs) before = pt;
+    else inRange.push(pt);
+  }
+  const series = [];
+  if (before) series.push({ ...before, ts: minTs });
+  series.push(...inRange);
+  if (!series.length && allPts.length) series.push({ ...allPts[allPts.length - 1], ts: minTs });
+  // Extend last known state horizontally to "now"
+  const lastPt = series[series.length - 1];
+  if (lastPt && now - lastPt.ts > 3600 * 1000) {
+    series.push({ ...lastPt, ts: now });
+  }
+
+  const startTs = series[0]?.ts ?? minTs;
+  const endTs = Math.max(now, series[series.length - 1]?.ts ?? now);
+  const spanTs = Math.max(1, endTs - startTs);
+
+  const W = 340, H = 132;
+  const padL = 40, padR = 10, padT = 12, padB = 22;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  let maxVal = isPriceMode
+    ? Math.max(10, ...series.map(p => p.cny))
+    : 100;
+  if (isPriceMode && primaryP?.orig > 0) {
+    const origCny = toCny(primaryP.orig, primaryP.curr);
+    if (origCny && origCny > maxVal) maxVal = origCny;
+  }
+  if (isPriceMode) maxVal = Math.ceil(maxVal * 1.08);
+  const minVal = 0;
+
+  const xOf = ts => padL + ((ts - startTs) / spanTs) * plotW;
+  const yOf = val => {
+    const ratio = (val - minVal) / (maxVal - minVal);
+    return isPriceMode ? padT + (1 - ratio) * plotH : padT + ratio * plotH; // discount: 0% top, -100% bottom
+  };
+
+  // Build step-after SVG path
+  let lineD = '';
+  for (let i = 0; i < series.length; i++) {
+    const x = xOf(series[i].ts).toFixed(1);
+    const v = isPriceMode ? series[i].cny : series[i].cut;
+    const y = yOf(v).toFixed(1);
+    if (i === 0) {
+      lineD = `M${x},${y}`;
+    } else {
+      const prevY = yOf(isPriceMode ? series[i - 1].cny : series[i - 1].cut).toFixed(1);
+      lineD += ` H${x} V${y}`;
+      void prevY;
+    }
+  }
+  const baseY = isPriceMode ? (padT + plotH).toFixed(1) : padT.toFixed(1);
+  const firstX = xOf(series[0].ts).toFixed(1);
+  const lastX = xOf(series[series.length - 1].ts).toFixed(1);
+  const areaD = `${lineD} L${lastX},${baseY} L${firstX},${baseY} Z`;
+
+  // Y grid ticks
+  const yTicks = isPriceMode ? [0, Math.round(maxVal / 2), maxVal] : [0, 50, 100];
+  const gridHtml = yTicks.map(t => {
+    const y = yOf(t).toFixed(1);
+    const lbl = isPriceMode ? fmtCny(t) : (t === 0 ? '0%' : `-${t}%`);
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--line)" stroke-width="0.8"/>` +
+           `<text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" font-size="9.5" fill="var(--dim)">${lbl}</text>`;
+  }).join('');
+
+  // X ticks (start, mid, now)
+  const midTs = startTs + spanTs / 2;
+  const xTicksHtml = `
+    <text x="${padL}" y="${H - 5}" text-anchor="start" font-size="9.5" fill="var(--dim)">${fmtDateShort(startTs)}</text>
+    <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="9.5" fill="var(--dim)">${fmtDateShort(midTs)}</text>
+    <text x="${W - padR}" y="${H - 5}" text-anchor="end" font-size="9.5" fill="var(--dim)">今天</text>
+  `;
+
+  // Optional dashed line for normalLowCut
+  const st = cached.stats;
+  let refLineHtml = '';
+  if (st?.hasSpecial && st.normalLowCut != null) {
+    let refY = null;
+    if (!isPriceMode) {
+      refY = yOf(st.normalLowCut);
+    } else if (primaryP?.orig > 0) {
+      const refCny = toCny(primaryP.orig * (1 - st.normalLowCut / 100), primaryP.curr);
+      if (refCny != null) refY = yOf(refCny);
+    }
+    if (refY != null) {
+      refLineHtml = `<line x1="${padL}" y1="${refY.toFixed(1)}" x2="${W - padR}" y2="${refY.toFixed(1)}" stroke="var(--purple)" stroke-width="1" stroke-dasharray="3,3" opacity="0.85"/>`;
+    }
+  }
+
+  const rangeBtns = [
+    ['6m', '6个月'], ['1y', '1年'], ['2y', '2年'], ['all', '全部'],
+  ].map(([k, lbl]) => `<button class="chart-tab ${state.chartRange === k ? 'active' : ''}" data-crange="${k}">${lbl}</button>`).join('');
+
+  const modeBtns = [
+    ['price', '价格'], ['cut', '折扣'],
+  ].map(([k, lbl]) => `<button class="chart-tab ${state.chartMode === k ? 'active' : ''}" data-cmode="${k}">${lbl}</button>`).join('')
+    + `<button class="chart-tab" id="btn-chart-refresh" title="强制刷新最新历史曲线">↻</button>`;
+
+  let statsHtml = '';
+  if (st && st.maxCut > 0) {
+    if (st.hasSpecial) {
+      statsHtml = `
+        <span>常规史低：<b class="norm">-${st.normalLowCut}%</b>（出现 ${st.normalLowCount} 次）</span>
+        <span>罕见史低：<b class="spec">-${st.specialLowCut}%</b>（${st.specialLowDate}，仅 1 次）</span>
+      `;
+    } else {
+      statsHtml = `<span>历史最低：<b class="low">-${st.maxCut}%</b>（出现 ${st.maxCount} 次 · 共 ${st.salesCount} 次促销）</span>`;
+    }
+  } else {
+    statsHtml = `<span>暂无历史打折记录</span>`;
+  }
+  const estHint = isPriceMode && !exactCurrency ? `<span style="color:var(--dim)">· ≈按${esc(pMeta.short)}现原价推算</span>` : '';
+
+  const curDisp = series[series.length - 1];
+  const defaultReadout = `价格时间图 · 当前 ${curDisp.estimated ? '≈' : ''}${fmtCny(curDisp.cny)}${curDisp.cut > 0 ? ` (-${curDisp.cut}%)` : ' (原价)'}`;
+
+  box.innerHTML = `
+    <div class="chart-head">
+      <div class="chart-tabs">${rangeBtns}</div>
+      <div class="chart-tabs">${modeBtns}</div>
+    </div>
+    <div class="chart-readout" id="chart-readout">${esc(defaultReadout)}</div>
+    <svg class="chart-svg" id="price-chart-svg" viewBox="0 0 ${W} ${H}">
+      <defs>
+        <linearGradient id="sp-area" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--blue)" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="var(--blue)" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      ${gridHtml}
+      ${refLineHtml}
+      <path d="${areaD}" fill="url(#sp-area)"/>
+      <path d="${lineD}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round"/>
+      ${xTicksHtml}
+      <line id="chart-cursor" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--sub)" stroke-width="1" stroke-dasharray="2,2" visibility="hidden"/>
+      <circle id="chart-dot" cx="0" cy="0" r="3.8" fill="var(--blue)" stroke="var(--surface)" stroke-width="1.5" visibility="hidden"/>
+    </svg>
+    <div class="chart-stats">${statsHtml}${estHint}</div>
+  `;
+
+  box.querySelectorAll('[data-crange]').forEach(b => {
+    b.addEventListener('click', () => {
+      state.chartRange = b.dataset.crange;
+      renderPriceChart(appid, false);
+    });
+  });
+  box.querySelectorAll('[data-cmode]').forEach(b => {
+    b.addEventListener('click', () => {
+      state.chartMode = b.dataset.cmode;
+      renderPriceChart(appid, false);
+    });
+  });
+  $('btn-chart-refresh')?.addEventListener('click', async () => {
+    box.innerHTML = `<div class="chart-empty">正在刷新历史价格时间图...</div>`;
+    const res = await fetchHistoryForApp(appid, true);
+    if (res.rateLimited) showToast('ITAD 限流（100次/5分钟），请稍后再试');
+    if (res.authError) showToast(res.error || 'ITAD API Key 无效');
+    renderPriceChart(appid, false);
+    renderListOnly();
+  });
+
+  // Pointer hover / touch scrub
+  const svg = $('price-chart-svg');
+  const cursorLine = $('chart-cursor');
+  const dot = $('chart-dot');
+  const readout = $('chart-readout');
+  const updateAtClientX = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const svgX = ((clientX - rect.left) / rect.width) * W;
+    const clampedX = Math.max(padL, Math.min(W - padR, svgX));
+    const ts = startTs + ((clampedX - padL) / plotW) * spanTs;
+    // Step-after: find the latest point with pt.ts <= ts
+    let active = series[0];
+    for (const pt of series) {
+      if (pt.ts <= ts) active = pt;
+      else break;
+    }
+    const v = isPriceMode ? active.cny : active.cut;
+    const y = yOf(v);
+    cursorLine.setAttribute('x1', clampedX.toFixed(1));
+    cursorLine.setAttribute('x2', clampedX.toFixed(1));
+    cursorLine.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', clampedX.toFixed(1));
+    dot.setAttribute('cy', y.toFixed(1));
+    dot.setAttribute('visibility', 'visible');
+    readout.textContent = `${fmtDateFull(ts)} · ${active.estimated ? '≈' : ''}${fmtCny(active.cny)}${active.cut > 0 ? ` (-${active.cut}%)` : ' (原价)'}`;
+  };
+  const hideCursor = () => {
+    cursorLine.setAttribute('visibility', 'hidden');
+    dot.setAttribute('visibility', 'hidden');
+    readout.textContent = defaultReadout;
+  };
+  svg.addEventListener('pointerdown', (e) => {
+    try { svg.setPointerCapture(e.pointerId); } catch {}
+    updateAtClientX(e.clientX);
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' || e.buttons > 0) updateAtClientX(e.clientX);
+  });
+  svg.addEventListener('pointerup', hideCursor);
+  svg.addEventListener('pointerleave', hideCursor);
 }
 
 // ---------------- Folder Management ----------------
@@ -1566,6 +2098,12 @@ function renderSettingsBody() {
     </div>
 
     <div class="set-group">
+      <label class="set-label" for="set-itadkey">ITAD API Key（可选，价格图与常规史低）</label>
+      <input class="set-input" id="set-itadkey" type="password" value="${esc(state.config.itadKey || '')}" placeholder="留空则不显示历史价格时间图" autocomplete="off">
+      <div class="set-hint">仅保存在本机。在 <a href="https://isthereanydeal.com/apps/my/" target="_blank" rel="noopener" style="color:var(--blue-txt)">isthereanydeal.com/apps/my</a> 免费注册 App 获取右下角「API 密钥」填入。免费限额为 100 次 / 5 分钟，点「同步 ITAD 历史曲线」默认只同步当前打折游戏（极省额度），UUID 会永久缓存。</div>
+    </div>
+
+    <div class="set-group">
       <label class="set-label" for="set-primary">主界面显示区</label>
       <select class="set-select" id="set-primary">${priOpts}</select>
       <div class="set-hint">主界面卡片的「当前价」和「史低价」将显示这个区（修改后建议刷新一次）。</div>
@@ -1588,6 +2126,7 @@ function renderSettingsBody() {
       <div class="set-actions">
         <button class="btn-sec" id="btn-open-bulk-import">批量导入游戏</button>
         <button class="btn-sec" id="btn-fill-bgm">Bangumi 补全中文名</button>
+        <button class="btn-sec" id="btn-sync-history">同步 ITAD 历史曲线</button>
         <button class="btn-sec" id="btn-export">导出备份</button>
         <button class="btn-sec" id="btn-import">导入备份</button>
         <button class="btn-sec" id="btn-copy-folder-ids">复制收藏夹 ID</button>
@@ -1632,6 +2171,14 @@ function renderSettingsBody() {
     }
     saveGames();
     showToast(v ? 'Token 已保存，请点「Bangumi 补全中文名」重查未命中游戏' : '已清空 Bangumi Token', 3200);
+  });
+
+  $('set-itadkey').addEventListener('change', (e) => {
+    const v = e.target.value.trim();
+    if (v === (state.config.itadKey || '')) return;
+    state.config.itadKey = v;
+    saveConfig();
+    showToast(v ? 'ITAD Key 已保存，点开游戏即可看价格图或点「同步 ITAD 历史曲线」' : '已清空 ITAD Key', 3200);
   });
 
   $('set-primary').addEventListener('change', (e) => {
@@ -1697,6 +2244,7 @@ function renderSettingsBody() {
 
   $('btn-open-bulk-import').addEventListener('click', () => openBulkImportSheet(state.folders[0]?.id || '__new__'));
   $('btn-fill-bgm').addEventListener('click', batchFillBgmNames);
+  $('btn-sync-history').addEventListener('click', batchSyncHistory);
 
   $('btn-export').addEventListener('click', async () => {
     const payload = {
@@ -1763,10 +2311,12 @@ function renderSettingsBody() {
   });
 
   $('btn-clear-cache').addEventListener('click', () => {
-    if (!confirm('清空本地价格缓存？（不会删除你的收藏夹和设置）')) return;
+    if (!confirm('清空本地价格与历史曲线缓存？（不会删除你的收藏夹、愿望单列表和设置）')) return;
     state.games = {};
+    state.history = {};
     state.wishlist.updatedAt = null;
     saveGames();
+    saveHistory();
     saveWishlist();
     renderAll();
     showToast('已清空缓存');

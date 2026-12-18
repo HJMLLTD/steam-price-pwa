@@ -1,4 +1,4 @@
-const CACHE_NAME = 'steam-price-pwa-v17';
+const CACHE_NAME = 'steam-price-pwa-v22';
 const ASSETS = [
   '/',
   '/index.html',

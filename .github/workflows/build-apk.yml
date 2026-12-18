@@ -59,6 +59,20 @@ jobs:
             cp "$RES/mipmap-$dpi/ic_launcher.png" "$RES/mipmap-$dpi/ic_launcher_foreground.png"
           done
 
+      - name: Bump version number
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          node --input-type=commonjs -e "
+            const fs = require('fs');
+            const p = 'android/app/build.gradle';
+            const n = Number(process.env.RUN_NUM || '1');
+            let g = fs.readFileSync(p, 'utf8');
+            g = g.replace(/versionCode\s+\d+/, 'versionCode ' + n);
+            g = g.replace(/versionName\s+\"[^\"]*\"/, 'versionName \"1.0.' + n + '\"');
+            fs.writeFileSync(p, g, 'utf8');
+          "
+
       - name: Build Debug APK
         run: |
           cd android

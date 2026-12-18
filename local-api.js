@@ -12,16 +12,16 @@
   const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36';
 
   const REGION_CURR = {
-    CN: 'CNY', UA: 'UAH', IN: 'INR', ID: 'IDR', RU: 'RUB',
-    AR: 'USD', TR: 'USD', HK: 'HKD', TW: 'TWD', JP: 'JPY',
-    US: 'USD', GB: 'GBP', KZ: 'KZT', BR: 'BRL', VN: 'VND',
-    KR: 'KRW', SG: 'SGD',
+    CN: 'CNY', UA: 'UAH', IN: 'INR', ID: 'IDR', RU: 'RUB', AR: 'USD', TR: 'USD',
+    HK: 'HKD', TW: 'TWD',
+    PK: 'USD', UZ: 'USD', ZA: 'ZAR', PH: 'PHP', CL: 'CLP', CO: 'COP',
+    MY: 'MYR', TH: 'THB', PE: 'PEN', MX: 'MXN', CR: 'CRC',
   };
 
   const FALLBACK_FX = {
     USD: 1, CNY: 7.20, UAH: 42.0, INR: 85.0, IDR: 16200, RUB: 90.0,
-    HKD: 7.78, TWD: 32.5, JPY: 152.0, GBP: 0.79, KZT: 500.0,
-    BRL: 5.8, VND: 25400, KRW: 1400, SGD: 1.34,
+    HKD: 7.78, TWD: 32.5, ZAR: 18.2, PHP: 58.0, CLP: 960.0, COP: 4300.0,
+    MYR: 4.45, THB: 34.5, PEN: 3.75, MXN: 20.2, CRC: 510.0,
   };
 
   function jsonResp(data, status = 200) {
@@ -198,7 +198,7 @@
       if (!appids.length) return jsonResp({ items: {}, fetchedAt: new Date().toISOString() });
 
       const primary = REGION_CURR[String(body.primaryRegion || 'CN').toUpperCase()] ? String(body.primaryRegion).toUpperCase() : 'CN';
-      const rawRegions = Array.isArray(body.regions) && body.regions.length ? body.regions : ['CN', 'UA', 'IN', 'ID', 'RU', 'AR', 'TR'];
+      const rawRegions = Array.isArray(body.regions) && body.regions.length ? body.regions : ['CN', 'UA', 'IN', 'ID', 'PK', 'UZ', 'ZA'];
       const rSet = new Set(rawRegions.map((c) => String(c).toUpperCase()).filter((c) => REGION_CURR[c]));
       rSet.add(primary);
       const regions = [...rSet];
@@ -377,6 +377,83 @@
     }
   }
 
+  function compactItadHistory(rawList) {
+    if (!Array.isArray(rawList) || !rawList.length) return { currency: null, points: [] };
+    const parsed = [];
+    let currency = null;
+    for (const it of rawList) {
+      const deal = it && it.deal;
+      const ts = Date.parse((it && it.timestamp) || (deal && deal.timestamp) || '');
+      if (!Number.isFinite(ts) || !deal) continue;
+      const price = deal.price && deal.price.amount != null ? Number(deal.price.amount) : null;
+      const regular = deal.regular && deal.regular.amount != null ? Number(deal.regular.amount) : price;
+      const cut = deal.cut != null ? Number(deal.cut) : 0;
+      if (price == null) continue;
+      if (!currency && deal.price && deal.price.currency) currency = deal.price.currency;
+      parsed.push([ts, +price.toFixed(2), +(regular != null ? regular : price).toFixed(2), cut]);
+    }
+    parsed.sort((a, b) => a[0] - b[0]);
+    const points = [];
+    for (const p of parsed) {
+      const prev = points[points.length - 1];
+      if (prev && prev[1] === p[1] && prev[2] === p[2] && prev[3] === p[3]) continue;
+      points.push(p);
+    }
+    return { currency, points };
+  }
+
+  async function fetchItadHistRaw(uuid, cc, key) {
+    const url = `https://api.isthereanydeal.com/games/history/v2?key=${encodeURIComponent(key)}&id=${encodeURIComponent(uuid)}&country=${encodeURIComponent(cc)}&shops=61&since=2010-01-01T00:00:00Z`;
+    const r = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 12000);
+    if (r.status === 401 || r.status === 403) return { authError: true, status: r.status };
+    if (r.status === 429) return { rateLimited: true, status: 429 };
+    if (!r.ok) return { error: `ITAD History HTTP ${r.status}`, status: r.status };
+    const j = await r.json();
+    return { data: Array.isArray(j) ? j : [] };
+  }
+
+  const ITAD_FALLBACK_ONLY = new Set(['UA', 'RU', 'AR', 'TR', 'HK', 'PK', 'UZ']);
+
+  async function handleHistory(urlObj, reqHeaders) {
+    const appid = Number(urlObj.searchParams.get('appid'));
+    const rawCC = String(urlObj.searchParams.get('cc') || 'CN').trim().toUpperCase().slice(0, 2) || 'CN';
+    const cc = ITAD_FALLBACK_ONLY.has(rawCC) ? 'US' : rawCC;
+    if (!Number.isFinite(appid) || appid <= 0) return jsonResp({ error: '无效的 appid' }, 400);
+    const key = String((reqHeaders && (reqHeaders['x-itad-key'] || reqHeaders['X-Itad-Key'])) || '').trim();
+    if (!key) return jsonResp({ needKey: true, found: false, points: [] });
+    try {
+      let uuid = String(urlObj.searchParams.get('uuid') || '').trim();
+      if (!uuid || uuid.length < 10) {
+        const lr = await fetchWithTimeout(
+          `https://api.isthereanydeal.com/games/lookup/v1?key=${encodeURIComponent(key)}&appid=${appid}`,
+          { headers: { Accept: 'application/json' } },
+          10000
+        );
+        if (lr.status === 401 || lr.status === 403) return jsonResp({ authError: true, error: 'ITAD API Key 无效或已失效' });
+        if (lr.status === 429) return jsonResp({ rateLimited: true, status: 429 });
+        if (!lr.ok) return jsonResp({ found: false, error: `ITAD Lookup HTTP ${lr.status}` });
+        const lj = await lr.json();
+        uuid = lj && lj.found && lj.game && lj.game.id ? lj.game.id : '';
+        if (!uuid) return jsonResp({ found: false, points: [] });
+      }
+
+      let usedCC = cc;
+      let hr = await fetchItadHistRaw(uuid, cc, key);
+      if (hr.authError || hr.rateLimited || hr.error) return jsonResp({ ...hr, uuid });
+      if ((!hr.data || !hr.data.length) && cc !== 'US') {
+        const hrUs = await fetchItadHistRaw(uuid, 'US', key);
+        if (!hrUs.authError && !hrUs.rateLimited && !hrUs.error && hrUs.data && hrUs.data.length) {
+          hr = hrUs;
+          usedCC = 'US';
+        }
+      }
+      const { currency, points } = compactItadHistory(hr.data);
+      return jsonResp({ found: points.length > 0, appid, uuid, country: usedCC, currency, points, fetchedAt: Date.now() });
+    } catch (e) {
+      return jsonResp({ found: false, error: e.message });
+    }
+  }
+
   window.fetch = async function (input, init) {
     const rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
     let urlObj;
@@ -401,6 +478,7 @@
     if (ep === 'prices') return handlePrices(body);
     if (ep === 'histlow') return handleHistLow(body);
     if (ep === 'bgm') return handleBgm(urlObj, init && init.headers);
+    if (ep === 'history') return handleHistory(urlObj, init && init.headers);
     return jsonResp({ error: 'API not found' }, 404);
   };
 })();
